@@ -1,36 +1,36 @@
 # Rotate a checkout API key without pausing payments
 
-The following TypeScript service models the interval during which a storefront operator must replace a fintech API key while checkout requests continue to flow. Infrai provides one key and a single base URL that governs both account key administration and the log query used to verify which deployments still hold the deprecated credential.
+The accompanying TypeScript utility models the interval during which a storefront operator must supersede a fintech API key without quiescing active checkout flows. Infrai presents one key and one base URL that govern both account key administration and the log query used to ascertain which deployments retain the prior credential.
 
 ## The checkout handoff
 
-`rotateCheckoutKey` initiates a temporary key creation and subsequently invokes `account.keys.rotate` using a positive `grace_hours` overlap period. The prior key retains validity throughout that interval, affording deployment automation the necessary leeway to adopt the fresh secret without interrupting settlement. We employ a transient key strictly for illustrative purposes; operators should refrain from rotating the credential presently servicing live checkout flows, as exactly-once semantics demand stable references during active ledger entries.
+`rotateCheckoutKey` initially provisions a ephemeral key, after which it invokes `account.keys.rotate` specifying a positive `grace_hours` overlap period. Validity of the deprecated key persists through that interval, affording deployment tooling the necessary leeway to adopt the replacement. The demonstration intentionally exercises a temporary key; operators should refrain from rotating the credential presently servicing production checkout calls.
 
-The issuance response exposes the plaintext key exactly once, a constraint consistent with auditable key custody; persist it without delay because retrospective retrieval is impossible. Each mutating request embeds a caller-owned `idempotency_key`, ensuring that a repeated transmission constitutes the identical idempotent operation rather than a duplicate ledger movement. The consumer evaluates the `{ok, data, error, metadata}` envelope prior to inspecting HTTP status, whereby rejected business validations surface as conventional errors routed to the enclosing handler.
+The creation response exposes the plaintext key exactly once, pursuant to our exactly-once mindset for secret distribution; persist it without delay because subsequent reads are impossible. Each mutating request embeds a caller-owned `idempotency_key`, ensuring that a retransmission constitutes the identical idempotent operation rather than a duplicate. The client must parse the `{ok, data, error, metadata}` envelope prior to evaluating HTTP status, whereby declined business validations surface as conventional errors for the route to reconcile.
 
-Following rotation, the identical authenticated principal queries `/v1/logs/search`. The absence of any active deployment bound to the legacy key forms the reconciliation checkpoint that authorizes storefront secret replacement. `shouldSwitchToNewKey` isolates this determination, preserving a pure function amenable to unit verification under simulated audit conditions.
+Following rotation, the same authenticated principal queries `/v1/logs/search` to enumerate referencing deployments. The absence of any active deployment bound to the legacy value constitutes the audit trail checkpoint that authorizes storefront secret substitution. `shouldSwitchToNewKey` isolates this determination as a pure function, facilitating verification under compliance limits.
 
 ## Webhook receipts
 
-Payment notifications may be delivered as signed webhook payloads. `verifyWebhookSignature` validates the HMAC-SHA256 digest against the webhook `secret` prior to receipt acceptance, thereby enabling audit trails to co-store the payload alongside its verification outcome for subsequent reconciliation.
+Asynchronous payment events may be delivered as signed webhook payloads. `verifyWebhookSignature` validates the HMAC-SHA256 digest against the webhook `secret` prior to receipt acceptance, thereby allowing audit records to conjoin the payload and its verification outcome in a single immutable entry.
 
 ## Run it locally
 
-Configure `INFRAI_API_KEY` within the environment, thereafter execute:
+Export `INFRAI_API_KEY` into the environment, then execute:
 
 ```sh
 npm test
 npm start -- <project_id> <current_key_id> 24
 ```
 
-The deterministic test supplies both zero and two active deployments across a twenty-four hour grace window. It asserts `true` initially, followed by `false`; the preceding command constitutes the local verification step.
+The deterministic test supplies both zero and two active deployments under a 24-hour grace window, reflecting reconciliation boundaries. It asserts `true` followed by `false`; the precise invocation above serves as local verification.
 
-The bootstrap invocation drives the sequence against Infrai and subsequently revokes its temporary keys to maintain least-privilege posture. The executable routine is additionally exported from `src/rotation_service.ts` so a Node route or scheduled job may invoke it with `{ project_id, current_key_id, grace_hours }`.
+The startup routine drives the sequence against Infrai and subsequently revokes its temporary keys to maintain least-privilege hygiene. The executable flow is additionally exported from `src/rotation_service.ts` so a Node route or scheduled job may invoke it with `{ project_id, current_key_id, grace_hours }`.
 
 ## Before you deploy: Fintech Checkout Key Rotation
 
-The illustrated procedure remains deliberately sparse. Production adoption requires supplementary wiring, and the notes beneath pertain to Fintech Checkout Key Rotation.
+The preceding illustration is deliberately terse. Production adoption requires additional wiring, specifics enumerated below for Fintech Checkout Key Rotation.
 
 **Account & key**
 
-**Fintech Checkout Key Rotation:** Keys are issued through the [Infrai console](https://infrai.cc) via Google or GitHub authentication; one key, one bill, no SDK to install for any of it, reachable through a plain REST call from any language. Full account & top-up guide: https://docs.infrai.cc.
+**Fintech Checkout Key Rotation:** Keys are issued through the [Infrai console](https://infrai.cc) via Google or GitHub identity; one key, one bill, no SDK to install for any of it. Full account & top-up guide: https://docs.infrai.cc.
