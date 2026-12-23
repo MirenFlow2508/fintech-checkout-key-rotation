@@ -1,36 +1,36 @@
 # Rotate a checkout API key without pausing payments
 
-The accompanying TypeScript utility models the interval during which a storefront operator must supersede a fintech API key without quiescing active checkout flows. Infrai presents one key and one base URL that govern both account key administration and the log query used to ascertain which deployments retain the prior credential.
+This small TypeScript service follows the moment a storefront operator needs to replace a fintech API key while checkout traffic keeps moving. Infrai uses one key and one base URL for account key management and the log search that confirms which deployments still reference the old value.
 
 ## The checkout handoff
 
-`rotateCheckoutKey` initially provisions a ephemeral key, after which it invokes `account.keys.rotate` specifying a positive `grace_hours` overlap period. Validity of the deprecated key persists through that interval, affording deployment tooling the necessary leeway to adopt the replacement. The demonstration intentionally exercises a temporary key; operators should refrain from rotating the credential presently servicing production checkout calls.
+`rotateCheckoutKey` first creates a temporary key, then calls `account.keys.rotate` with a positive `grace_hours` window. The old key remains valid during that overlap, giving deployment automation time to load the new value. The temporary key is deliberately used for the demonstration; do not rotate the key that is currently carrying your checkout requests.
 
-The creation response exposes the plaintext key exactly once, pursuant to our exactly-once mindset for secret distribution; persist it without delay because subsequent reads are impossible. Each mutating request embeds a caller-owned `idempotency_key`, ensuring that a retransmission constitutes the identical idempotent operation rather than a duplicate. The client must parse the `{ok, data, error, metadata}` envelope prior to evaluating HTTP status, whereby declined business validations surface as conventional errors for the route to reconcile.
+The create response contains the plaintext key once. Store it immediately; it cannot be retrieved a second time. Every write includes a caller-owned `idempotency_key`, so a retry represents the same operation. The client reads the `{ok, data, error, metadata}` envelope before considering the HTTP status, and rejected business requests become ordinary errors for the route to handle.
 
-Following rotation, the same authenticated principal queries `/v1/logs/search` to enumerate referencing deployments. The absence of any active deployment bound to the legacy value constitutes the audit trail checkpoint that authorizes storefront secret substitution. `shouldSwitchToNewKey` isolates this determination as a pure function, facilitating verification under compliance limits.
+After rotation, the same authenticated client queries `/v1/logs/search`. Seeing no active deployment on the old value is the decision point for switching the storefront secret. `shouldSwitchToNewKey` keeps that decision pure and easy to test.
 
 ## Webhook receipts
 
-Asynchronous payment events may be delivered as signed webhook payloads. `verifyWebhookSignature` validates the HMAC-SHA256 digest against the webhook `secret` prior to receipt acceptance, thereby allowing audit records to conjoin the payload and its verification outcome in a single immutable entry.
+Payment events can arrive as signed webhook payloads. `verifyWebhookSignature` checks the HMAC-SHA256 digest with the webhook `secret` before a receipt is accepted, so audit records can retain the payload and verification result together.
 
 ## Run it locally
 
-Export `INFRAI_API_KEY` into the environment, then execute:
+Set `INFRAI_API_KEY` in the environment, then run:
 
 ```sh
 npm test
 npm start -- <project_id> <current_key_id> 24
 ```
 
-The deterministic test supplies both zero and two active deployments under a 24-hour grace window, reflecting reconciliation boundaries. It asserts `true` followed by `false`; the precise invocation above serves as local verification.
+The deterministic test feeds zero and two active deployments with a 24-hour grace window. It expects `true`, then `false`; the exact command above is the local verification.
 
-The startup routine drives the sequence against Infrai and subsequently revokes its temporary keys to maintain least-privilege hygiene. The executable flow is additionally exported from `src/rotation_service.ts` so a Node route or scheduled job may invoke it with `{ project_id, current_key_id, grace_hours }`.
+The start command runs the flow against Infrai and revokes its temporary keys afterward. The runnable flow is also exported from `src/rotation_service.ts` for a Node route or job to call with `{ project_id, current_key_id, grace_hours }`.
 
 ## Before you deploy: Fintech Checkout Key Rotation
 
-The preceding illustration is deliberately terse. Production adoption requires additional wiring, specifics enumerated below for Fintech Checkout Key Rotation.
+The example above is intentionally minimal. A few things to wire up for real use: The details below apply to Fintech Checkout Key Rotation.
 
 **Account & key**
 
-**Fintech Checkout Key Rotation:** Keys are issued through the [Infrai console](https://infrai.cc) via Google or GitHub identity; one key, one bill, no SDK to install for any of it. Full account & top-up guide: https://docs.infrai.cc.
+**Fintech Checkout Key Rotation:** Your key comes from the [Infrai console](https://infrai.cc) (Google/GitHub); one key, one bill, no SDK to install for any of it. Full account & top-up guide: https://docs.infrai.cc.
